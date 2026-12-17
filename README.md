@@ -22,7 +22,7 @@
    - `ALLOWED_ORIGIN` — Text, `https://fortisdp.github.io`;
    - `MODEL` — Text, `claude-opus-5-5` (необязательно);
    - `EFFORT` — Text, `low` (необязательно; `medium` — дольше и дороже, но вдумчивее).
-6. **GitHub → Settings → Pages**: Deploy from branch `main`, папка `/ (root)`.
+6. **GitHub → Settings → Pages**: Deploy from branch — основная ветка репозитория (сейчас `claude/project-thread-vbfpcg`, можно переименовать в `main` в Settings → Branches), папка `/ (root)`.
 7. Открыть `https://fortisdp.github.io/ad-copy-generator/` → **Настройки**: URL воркера (`https://copylab.<аккаунт>.workers.dev`) и пароль → «Проверить».
 8. **Продукты → Импорт JSON** → выбрать файл профилей.
 
