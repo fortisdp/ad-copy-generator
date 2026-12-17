@@ -35,6 +35,7 @@
           <div class="seg" id="g-platform">
             <button type="button" data-v="meta_feed" class="is-on">Meta · лента</button>
             <button type="button" data-v="meta_stories">Meta · stories</button>
+            <button type="button" data-v="meta_carousel">Meta · карусель</button>
             <button type="button" data-v="google_search">Google · поиск</button>
             <button type="button" data-v="google_display">Google · КМС</button>
           </div>
@@ -56,14 +57,18 @@
         </div>
 
         <div class="drop" id="drop" tabindex="0">
-          <input type="file" id="g-file" accept="image/*" hidden>
+          <input type="file" id="g-file" accept="image/*" multiple hidden>
           <img id="g-preview" alt="" hidden>
+          <div class="thumbs" id="g-thumbs" hidden></div>
           <div class="drop-hint" id="drop-hint">
             <strong>Перетащи креатив сюда</strong>
             <span>или нажми, чтобы выбрать · или Ctrl+V из буфера</span>
+            <small>Для карусели — выдели сразу все слайды (до 10), порядок по имени файла</small>
             <small>Для видео — загрузи обложку или ключевой кадр</small>
           </div>
         </div>
+
+        <button class="btn small ghost" id="g-clear" type="button" hidden>Убрать картинки</button>
 
         <label class="field">
           <span>Комментарий к креативу <em>необязательно</em></span>

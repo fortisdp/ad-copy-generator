@@ -22,7 +22,9 @@
 const API_URL = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2026-10-21";
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
-const MAX_IMAGE_B64 = 7_000_000; // ~5 МБ картинки
+const MAX_IMAGE_B64 = 7_000_000; // ~5 МБ одна картинка
+const MAX_TOTAL_B64 = 24_000_000; // все картинки запроса вместе (лимит Claude API — 32 МБ на запрос)
+const MAX_IMAGES = 10; // карусель Meta — до 10 карточек
 const MAX_LIKED = 30;
 const MAX_REJECTED = 10;
 const EXAMPLES_IN_PROMPT = 8;
@@ -57,6 +59,30 @@ const PLATFORMS = {
     variant: {
       overlay_text: S("Надпись поверх креатива, до 40 символов"),
       primary_text: S("Короткая подпись, до 90 символов"),
+      cta: S("Кнопка призыва к действию"),
+    },
+  },
+  meta_carousel: {
+    label: "Meta: карусель (Facebook, Instagram)",
+    carousel: true,
+    guide:
+      "Карусель в ленте Facebook/Instagram: один основной текст на всё объявление и у каждой карточки свой заголовок и описание. " +
+      "primary_text — общий текст для всей карусели, первые ~125 символов решают всё; он должен объединять карточки одной идеей и звать листать. " +
+      "cards — по одной карточке на каждый слайд, строго в порядке слайдов: headline до 40 символов (главная мысль именно этого слайда), " +
+      "description до 30 символов (деталь или выгода). Заголовки карточек не повторяют друг друга и вместе складываются в историю. " +
+      "cta — одна кнопка Meta на всю карусель: Подробнее, Подать заявку, Установить, Зарегистрироваться, Заказать, Купить, Связаться с нами.",
+    variant: {
+      primary_text: S("Основной текст для всей карусели"),
+      cards: {
+        type: "array",
+        description: "Карточки по порядку слайдов, ровно столько, сколько слайдов",
+        items: {
+          type: "object",
+          properties: { headline: S("Заголовок карточки, до 40 символов"), description: S("Описание карточки, до 30 символов") },
+          required: ["headline", "description"],
+          additionalProperties: false,
+        },
+      },
       cta: S("Кнопка призыва к действию"),
     },
   },
@@ -141,6 +167,7 @@ function exampleText(e) {
   for (const f of fields) if (e[f]) parts.push(`${f}: ${e[f]}`);
   if (Array.isArray(e.headlines)) parts.push(`headlines: ${e.headlines.join(" | ")}`);
   if (Array.isArray(e.descriptions)) parts.push(`descriptions: ${e.descriptions.join(" | ")}`);
+  if (Array.isArray(e.cards)) e.cards.forEach((c, i) => parts.push(`карточка ${i + 1}: ${c.headline || ""} / ${c.description || ""}`));
   return parts.join("\n");
 }
 
@@ -179,7 +206,7 @@ ${list(p.usp)}
   return s;
 }
 
-function taskText({ platform, language, count, comment }) {
+function taskText({ platform, language, count, comment, slides }) {
   const p = PLATFORMS[platform];
   const langLine =
     language === "both"
@@ -190,8 +217,9 @@ function taskText({ platform, language, count, comment }) {
 ${p.guide}
 ${langLine}
 Количество вариантов: ${count}.
+${p.carousel ? `Слайдов в карусели: ${slides}. В каждом варианте ровно ${slides} карточек в cards, карточка 1 — к слайду 1 и так далее.` : slides > 1 ? `Креативов: ${slides}. Это один набор одной кампании (например, разные размеры): пиши тексты, которые подходят ко всем.` : ""}
 ${comment ? `Комментарий маркетолога к креативу (это факты, им можно доверять): ${comment}` : "Комментария к креативу нет."}
-Напиши варианты по креативу выше.
+Напиши варианты по ${slides > 1 ? "креативам" : "креативу"} выше.
 </задача>`;
 }
 
@@ -214,12 +242,20 @@ async function callClaude(env, body, useFallbacks) {
 }
 
 async function generate(env, input) {
-  const { profileId, platform, language = "ru", comment = "", image } = input;
+  const { profileId, platform, language = "ru", comment = "" } = input;
   const count = Math.min(Math.max(parseInt(input.count, 10) || 3, 1), 6);
   if (!PLATFORMS[platform]) return err(400, "Неизвестная площадка");
-  if (!image || !image.data || !/^image\/(jpeg|png|webp|gif)$/.test(image.media_type || ""))
-    return err(400, "Нужна картинка JPEG, PNG, WEBP или GIF");
-  if (image.data.length > MAX_IMAGE_B64) return err(413, "Картинка слишком большая");
+  const images = Array.isArray(input.images) ? input.images : input.image ? [input.image] : [];
+  if (!images.length) return err(400, "Нужна хотя бы одна картинка");
+  if (images.length > MAX_IMAGES) return err(400, `Не больше ${MAX_IMAGES} картинок за раз`);
+  let total = 0;
+  for (const image of images) {
+    if (!image || !image.data || !/^image\/(jpeg|png|webp|gif)$/.test(image.media_type || ""))
+      return err(400, "Нужны картинки JPEG, PNG, WEBP или GIF");
+    if (image.data.length > MAX_IMAGE_B64) return err(413, "Картинка слишком большая");
+    total += image.data.length;
+  }
+  if (total > MAX_TOTAL_B64) return err(413, "Картинки вместе слишком большие");
 
   const profile = profileId ? await getProfile(env, profileId) : null;
   if (profileId && !profile) return err(404, "Профиль не найден");
@@ -227,9 +263,12 @@ async function generate(env, input) {
 
   const content = [
     { type: "text", text: profile ? profileBlock(brand.notes, profile) : "Профиль продукта не выбран: пиши по креативу.\n" },
-    { type: "image", source: { type: "base64", media_type: image.media_type, data: image.data } },
-    { type: "text", text: taskText({ platform, language, count, comment: String(comment).slice(0, 1000) }) },
   ];
+  images.forEach((image, i) => {
+    if (images.length > 1) content.push({ type: "text", text: `Слайд ${i + 1}:` });
+    content.push({ type: "image", source: { type: "base64", media_type: image.media_type, data: image.data } });
+  });
+  content.push({ type: "text", text: taskText({ platform, language, count, comment: String(comment).slice(0, 1000), slides: images.length }) });
 
   const body = {
     model: env.MODEL || "claude-opus-5-5",
@@ -263,7 +302,15 @@ async function generate(env, input) {
   }
   return json({
     creative_read: parsed.creative_read || "",
-    variants: (parsed.variants || []).map((v) => ({ ...v, platform })),
+    variants: (parsed.variants || []).map((v) => {
+      if (PLATFORMS[platform].carousel) {
+        // Схема не умеет требовать точное число элементов — выравниваем по числу слайдов сами.
+        const cards = Array.isArray(v.cards) ? v.cards.slice(0, images.length) : [];
+        while (cards.length < images.length) cards.push({ headline: "", description: "" });
+        v = { ...v, cards };
+      }
+      return { ...v, platform };
+    }),
     model: data.model,
     usage: data.usage,
   });

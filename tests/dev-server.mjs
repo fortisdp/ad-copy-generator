@@ -27,7 +27,7 @@ globalThis.fetch = async (url, init) => {
   const both = task.includes("чередуй");
   const variants = Array.from({ length: n }, (_, i) => {
     const v = { lang: both ? (i % 2 ? "ky" : "ru") : task.includes("кыргызский") ? "ky" : "ru", angle: ["цифра", "вопрос", "соцдоказательство", "выгода"][i % 4], why: "Цифра в первой строке цепляет взгляд в ленте." };
-    for (const k of Object.keys(schema)) if (!(k in v)) v[k] = schema[k].type === "array" ? Array.from({ length: k === "headlines" ? 10 : 4 }, (_, j) => `Вариант ${j + 1}: скидка 20% онлайн`) : k === "cta" ? "Подробнее" : `☕ Скидка 20% на первый заказ\n\nЗакажите кофе в приложении за минуту. Без очередей.`;
+    for (const k of Object.keys(schema)) if (!(k in v)) v[k] = k === "cards" ? Array.from({ length: Number((task.match(/Слайдов в карусели: (\d+)/) || [0, 1])[1]) }, (_, j) => ({ headline: `Слайд ${j + 1}: −20% на кофе`, description: "Только в приложении" })) : schema[k].type === "array" ? Array.from({ length: k === "headlines" ? 10 : 4 }, (_, j) => `Вариант ${j + 1}: скидка 20% онлайн`) : k === "cta" ? "Подробнее" : `☕ Скидка 20% на первый заказ\n\nЗакажите кофе в приложении за минуту. Без очередей.`;
     return v;
   });
   await new Promise((r) => setTimeout(r, 900));

@@ -116,3 +116,23 @@ test("схемы ответа валидны для всех площадок", 
     assert.equal(item.additionalProperties, false);
   }
 });
+
+test("карусель: несколько слайдов, карточки выравниваются по числу слайдов", async () => {
+  const e = env();
+  const slides = Array.from({ length: 4 }, () => IMG);
+  claudeReply = { body: { model: "claude-opus-5-5", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ creative_read: "4 слайда", variants: [
+    { lang: "ru", angle: "история", primary_text: "Листай →", cards: [{ headline: "1", description: "a" }, { headline: "2", description: "b" }, { headline: "3", description: "c" }, { headline: "4", description: "d" }, { headline: "лишняя", description: "x" }], cta: "Подробнее", why: "w" },
+    { lang: "ru", angle: "выгода", primary_text: "Коротко", cards: [{ headline: "1", description: "a" }], cta: "Подробнее", why: "w" },
+  ] }) }], usage: {} } };
+  const res = await worker.fetch(req("/generate", { method: "POST", body: { platform: "meta_carousel", language: "ru", count: 2, images: slides } }), e);
+  assert.equal(res.status, 200);
+  const out = await res.json();
+  assert.equal(out.variants[0].cards.length, 4);
+  assert.equal(out.variants[1].cards.length, 4);
+  const content = lastClaudeBody.messages[0].content;
+  assert.equal(content.filter((b) => b.type === "image").length, 4);
+  assert.ok(content.some((b) => b.type === "text" && b.text === "Слайд 3:"));
+  assert.match(content.at(-1).text, /Слайдов в карусели: 4/);
+  const tooMany = await worker.fetch(req("/generate", { method: "POST", body: { platform: "meta_carousel", images: Array.from({ length: 11 }, () => IMG) } }), e);
+  assert.equal(tooMany.status, 400);
+});

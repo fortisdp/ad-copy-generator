@@ -74,6 +74,7 @@ $$(".tab").forEach((t) => t.addEventListener("click", () => show(t.dataset.view)
 const PLATFORM_FIELDS = {
   meta_feed: [["primary_text", "Основной текст", 125, "видно до «Ещё»"], ["headline", "Заголовок", 40], ["description", "Описание", 30], ["cta", "Кнопка"]],
   meta_stories: [["overlay_text", "Надпись на креативе", 40], ["primary_text", "Подпись", 90], ["cta", "Кнопка"]],
+  meta_carousel: [["primary_text", "Основной текст (на всю карусель)", 125, "видно до «Ещё»"], ["cards", "Карточки"], ["cta", "Кнопка"]],
   google_search: [["headlines", "Заголовки", 30], ["descriptions", "Описания", 90]],
   google_display: [["short_headline", "Короткий заголовок", 30], ["long_headline", "Длинный заголовок", 90], ["description", "Описание", 90]],
 };
@@ -82,13 +83,15 @@ const LANG = { ru: "RU", ky: "KY" };
 // ---------- Генерация ----------
 const getPlatform = seg("#g-platform");
 const getLang = seg("#g-lang");
-let currentImage = null; // { media_type, data }
+let currentImages = []; // [{ media_type, data, preview, w, h }] — порядок = порядок слайдов
+let resultImages = []; // превью слайдов последней генерации (для карточек карусели)
 let currentProfileId = "";
+const MAX_IMAGES = 10;
 
-async function prepareImage(file) {
+async function prepareImage(file, max) {
   if (!file || !file.type.startsWith("image/")) throw new Error("Это не картинка");
   const bmp = await createImageBitmap(file);
-  const max = 1500; // больше пикселей модели не нужно: дороже и медленнее, а понимание то же
+  // больше пикселей модели не нужно: дороже и медленнее, а понимание то же
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
   c.width = Math.round(bmp.width * k);
@@ -101,50 +104,77 @@ async function prepareImage(file) {
   return { media_type: "image/jpeg", data: dataUrl.split(",")[1], preview: dataUrl, w: c.width, h: c.height };
 }
 
-async function setImage(file) {
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+
+// replace=true — новый набор (выбор/перетаскивание), false — дописать (вставка из буфера)
+async function setImages(fileList, replace = true) {
+  const files = [...(fileList || [])].filter((f) => f && f.type.startsWith("image/")).sort(byName);
+  if (!files.length) return toast("Это не картинка", true);
+  const base = replace ? [] : currentImages;
+  if (base.length + files.length > MAX_IMAGES) toast(`Беру первые ${MAX_IMAGES} картинок`, true);
+  const take = files.slice(0, MAX_IMAGES - base.length);
+  const max = base.length + take.length > 1 ? 1000 : 1500; // в наборе — поменьше, чтобы 10 слайдов не стоили как 20
   try {
-    const img = await prepareImage(file);
-    currentImage = { media_type: img.media_type, data: img.data };
-    $("#g-preview").src = img.preview;
-    $("#g-preview").hidden = false;
-    $("#drop-hint").hidden = true;
-    $("#g-go").disabled = false;
-    const tokens = Math.round((img.w * img.h) / 750);
-    $("#g-status").textContent = `Картинка ${img.w}×${img.h}, ≈${tokens} токенов`;
+    const imgs = await Promise.all(take.map((f) => prepareImage(f, max)));
+    currentImages = [...base, ...imgs];
+    if (currentImages.length > 1) {
+      const btn = $('#g-platform button[data-v="meta_carousel"]');
+      if (getPlatform() === "meta_feed") btn.click(); // несколько картинок из ленты — почти всегда карусель
+    }
+    renderPreview();
   } catch (e) { toast(e.message, true); }
 }
+
+function renderPreview() {
+  const n = currentImages.length;
+  const one = n === 1;
+  $("#g-preview").hidden = !one;
+  if (one) $("#g-preview").src = currentImages[0].preview;
+  $("#g-thumbs").hidden = n < 2;
+  $("#g-thumbs").replaceChildren(...(n > 1 ? currentImages.map((img, i) => el("div", { class: "thumb" }, el("img", { src: img.preview, alt: "" }), el("b", {}, String(i + 1)))) : []));
+  $("#drop-hint").hidden = n > 0;
+  $("#g-clear").hidden = n === 0;
+  $("#g-go").disabled = n === 0;
+  const tokens = currentImages.reduce((t, img) => t + Math.round((img.w * img.h) / 750), 0);
+  $("#g-status").textContent = n === 0 ? "" : one ? `Картинка ${currentImages[0].w}×${currentImages[0].h}, ≈${tokens} токенов` : `${n} слайдов, ≈${tokens} токенов на картинки`;
+}
+
+$("#g-clear").addEventListener("click", () => { currentImages = []; $("#g-file").value = ""; renderPreview(); });
 
 const drop = $("#drop");
 drop.addEventListener("click", () => $("#g-file").click());
 drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#g-file").click(); } });
-$("#g-file").addEventListener("change", (e) => setImage(e.target.files[0]));
+$("#g-file").addEventListener("change", (e) => setImages(e.target.files));
 ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("is-over"); }));
 ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("is-over"); }));
-drop.addEventListener("drop", (e) => setImage(e.dataTransfer.files[0]));
+drop.addEventListener("drop", (e) => setImages(e.dataTransfer.files));
 window.addEventListener("paste", (e) => {
   if (!$("#view-gen").classList.contains("is-active")) return;
-  const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
-  if (item) setImage(item.getAsFile());
+  const files = [...(e.clipboardData?.items || [])].filter((i) => i.type.startsWith("image/")).map((i) => i.getAsFile());
+  // вставка дописывает слайд к набору (удобно собирать карусель по одной картинке)
+  if (files.length) setImages(files, getPlatform() !== "meta_carousel");
 });
 
 $("#g-profile").addEventListener("change", (e) => { localStorage.setItem("cl.lastProfile", e.target.value); });
 
 $("#gen-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!currentImage) return;
+  if (!currentImages.length) return;
   const btn = $("#g-go");
   btn.classList.add("is-busy"); btn.disabled = true;
   const count = Math.min(6, Math.max(1, parseInt($("#g-count").value, 10) || 3));
   currentProfileId = $("#g-profile").value;
   const results = $("#results");
   results.replaceChildren(...Array.from({ length: Math.min(count, 3) }, () => el("div", { class: "skeleton" })));
-  $("#g-status").textContent = "Claude смотрит на креатив и пишет…";
+  $("#g-status").textContent = currentImages.length > 1 ? `Claude смотрит на ${currentImages.length} слайдов и пишет…` : "Claude смотрит на креатив и пишет…";
+  const sent = currentImages.slice();
   const t0 = performance.now();
   try {
     const out = await api("/generate", {
       method: "POST",
-      body: { profileId: currentProfileId, platform: getPlatform(), language: getLang(), count, comment: $("#g-comment").value.trim(), image: currentImage },
+      body: { profileId: currentProfileId, platform: getPlatform(), language: getLang(), count, comment: $("#g-comment").value.trim(), images: sent.map(({ media_type, data }) => ({ media_type, data })) },
     });
+    resultImages = sent.map((i) => i.preview);
     renderResults(out);
     const sec = ((performance.now() - t0) / 1000).toFixed(1);
     const u = out.usage || {};
@@ -158,9 +188,38 @@ $("#gen-form").addEventListener("submit", async (e) => {
   }
 });
 
+function limited(text, limit) {
+  const t = el("div", { class: "f-text" }, text);
+  const lim = el("span", { class: "lim" });
+  const upd = () => { const n = t.textContent.length; lim.textContent = `${n}/${limit}`; lim.classList.toggle("over", n > limit); };
+  t.addEventListener("input", upd); upd();
+  return [t, lim];
+}
+
+function cardsBlock(cards) {
+  const wrap = el("div", { class: "f", "data-key": "cards" });
+  const list = el("div", { class: "slides" });
+  cards.forEach((c, i) => {
+    const [h, hl] = limited(c.headline || "", 40);
+    const [d, dl] = limited(c.description || "", 30);
+    const thumb = resultImages[i] ? el("img", { src: resultImages[i], alt: `Слайд ${i + 1}` }) : el("div", { class: "no-img" }, String(i + 1));
+    const copyOne = () => copy(`${h.textContent.trim()}\n${d.textContent.trim()}`);
+    list.append(el("div", { class: "slide", "data-slide": String(i) }, thumb, el("div", { class: "f" },
+      el("div", { class: "f-top" }, el("span", {}, `Слайд ${i + 1} · заголовок`), hl, el("button", { type: "button", onclick: copyOne }, "копировать")), h,
+      el("div", { class: "f-top" }, el("span", {}, "описание"), dl), d)));
+  });
+  const copyAll = () => copy(readCards(wrap).map((c, i) => `${i + 1}. ${c.headline}\n${c.description}`).join("\n\n"));
+  wrap.append(el("div", { class: "f-top" }, el("span", {}, `Карточки · ${cards.length}`), el("button", { type: "button", onclick: copyAll }, "копировать все")), list);
+  return wrap;
+}
+function readCards(wrap) {
+  return $$(".slide", wrap).map((s) => { const [h, d] = $$(".f-text", s); return { headline: h.textContent.trim(), description: d.textContent.trim() }; });
+}
+
 function fieldBlock(variant, key, label, limit, hint) {
   const val = variant[key];
   if (val == null || val === "") return null;
+  if (key === "cards") return Array.isArray(val) && val.length ? cardsBlock(val) : null;
   const wrap = el("div", { class: "f", "data-key": key });
   if (Array.isArray(val)) {
     const list = el("div", { class: "f-list" });
@@ -187,6 +246,7 @@ function fieldBlock(variant, key, label, limit, hint) {
   return wrap;
 }
 function readField(wrap) {
+  if (wrap.dataset.key === "cards") return readCards(wrap);
   const list = $(".f-list", wrap);
   return list ? $$(".f-text", list).map((x) => x.textContent.trim()).filter(Boolean) : $(".f-text", wrap).textContent.trim();
 }
@@ -217,7 +277,8 @@ function renderCard(v) {
   }
   $(".copy-all", card).addEventListener("click", () => {
     const cur = readVariant(card, v);
-    const parts = (PLATFORM_FIELDS[v.platform] || []).map(([k, label]) => cur[k] ? `${label}:\n${Array.isArray(cur[k]) ? cur[k].join("\n") : cur[k]}` : null).filter(Boolean);
+    const fmt = (k, val) => k === "cards" ? val.map((c, i) => `${i + 1}. ${c.headline} / ${c.description}`).join("\n") : Array.isArray(val) ? val.join("\n") : val;
+    const parts = (PLATFORM_FIELDS[v.platform] || []).map(([k, label]) => cur[k]?.length ? `${label}:\n${fmt(k, cur[k])}` : null).filter(Boolean);
     copy(parts.join("\n\n"));
   });
   const editBtn = $(".edit", card);
