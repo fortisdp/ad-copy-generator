@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CopyLab — тексты к креативам</title>
+  <meta name="description" content="Загружаешь рекламный креатив — получаешь продающие тексты под Meta и Google Ads в стиле бренда.">
+  <meta name="theme-color" content="#0e100f">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo" aria-hidden="true"></span>CopyLab</div>
+    <nav class="tabs" role="tablist">
+      <button class="tab is-active" data-view="gen" role="tab">Генерация</button>
+      <button class="tab" data-view="profiles" role="tab">Продукты</button>
+      <button class="tab" data-view="settings" role="tab" aria-label="Настройки">Настройки</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ГЕНЕРАЦИЯ -->
+    <section class="view is-active" id="view-gen">
+      <form class="panel controls" id="gen-form">
+        <label class="field">
+          <span>Продукт</span>
+          <select id="g-profile"><option value="">— без профиля —</option></select>
+        </label>
+
+        <div class="field">
+          <span>Площадка</span>
+          <div class="seg" id="g-platform">
+            <button type="button" data-v="meta_feed" class="is-on">Meta · лента</button>
+            <button type="button" data-v="meta_stories">Meta · stories</button>
+            <button type="button" data-v="google_search">Google · поиск</button>
+            <button type="button" data-v="google_display">Google · КМС</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <span>Язык</span>
+            <div class="seg" id="g-lang">
+              <button type="button" data-v="ru" class="is-on">RU</button>
+              <button type="button" data-v="ky">KY</button>
+              <button type="button" data-v="both">RU + KY</button>
+            </div>
+          </div>
+          <label class="field narrow">
+            <span>Вариантов</span>
+            <input type="number" id="g-count" min="1" max="6" value="3">
+          </label>
+        </div>
+
+        <div class="drop" id="drop" tabindex="0">
+          <input type="file" id="g-file" accept="image/*" hidden>
+          <img id="g-preview" alt="" hidden>
+          <div class="drop-hint" id="drop-hint">
+            <strong>Перетащи креатив сюда</strong>
+            <span>или нажми, чтобы выбрать · или Ctrl+V из буфера</span>
+            <small>Для видео — загрузи обложку или ключевой кадр</small>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Комментарий к креативу <em>необязательно</em></span>
+          <textarea id="g-comment" rows="2" placeholder="Например: скидка 30% до пятницы, целимся в студентов"></textarea>
+        </label>
+
+        <button class="btn primary big" id="g-go" type="submit" disabled>Сгенерировать</button>
+        <p class="muted small" id="g-status" aria-live="polite"></p>
+      </form>
+
+      <div class="results" id="results">
+        <div class="empty">
+          <div class="empty-art" aria-hidden="true"></div>
+          <h2>Креатив → текст за 10 секунд</h2>
+          <p>Выбери продукт, загрузи картинку и получи варианты в стиле бренда. Лайкай удачные — они попадут в память продукта, и следующие тексты будут точнее.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ПРОДУКТЫ -->
+    <section class="view" id="view-profiles">
+      <aside class="panel plist">
+        <div class="plist-head">
+          <h2>Продукты</h2>
+          <button class="btn small" id="p-new">+ Новый</button>
+        </div>
+        <ul id="p-list"></ul>
+        <div class="plist-foot">
+          <label class="btn small ghost">Импорт JSON<input type="file" id="p-import" accept="application/json" hidden></label>
+          <button class="btn small ghost" id="p-export">Экспорт</button>
+        </div>
+        <label class="field brandnotes">
+          <span>Правила бренда (для всех продуктов)</span>
+          <textarea id="b-notes" rows="5"></textarea>
+          <button class="btn small" id="b-save" type="button">Сохранить правила</button>
+        </label>
+      </aside>
+
+      <form class="panel peditor" id="p-form" hidden>
+        <div class="peditor-head">
+          <input class="title-input" id="p-name" placeholder="Название продукта" required>
+          <div class="actions">
+            <button class="btn small danger ghost" type="button" id="p-del">Удалить</button>
+            <button class="btn small primary" type="submit">Сохранить</button>
+          </div>
+        </div>
+        <div class="grid2">
+          <label class="field"><span>Направление</span><input id="p-direction"></label>
+          <label class="field"><span>Основной CTA</span><input id="p-cta"></label>
+        </div>
+        <label class="field"><span>Аудитория</span><textarea id="p-audience" rows="2"></textarea></label>
+        <label class="field"><span>УТП и факты <em>по одному в строке</em></span><textarea id="p-usp" rows="4"></textarea></label>
+        <label class="field"><span>Тон</span><input id="p-tone"></label>
+        <div class="grid2">
+          <label class="field"><span>Обязательно использовать <em>по строкам</em></span><textarea id="p-must" rows="2"></textarea></label>
+          <label class="field"><span>Нельзя использовать <em>по строкам</em></span><textarea id="p-banned" rows="2"></textarea></label>
+        </div>
+        <label class="field"><span>Заметки маркетолога</span><textarea id="p-notes" rows="3"></textarea></label>
+        <label class="field"><span>Выжимка стиля</span><textarea id="p-style" rows="2" placeholder="Короткие абзацы, 1–2 эмодзи, вопрос в первой строке…"></textarea></label>
+
+        <div class="examples">
+          <h3>Понравилось <span class="count" id="p-liked-n"></span></h3>
+          <p class="muted small">Самые свежие 8 попадают в промпт как образцы стиля.</p>
+          <ul id="p-liked"></ul>
+          <h3>Не понравилось <span class="count" id="p-rej-n"></span></h3>
+          <ul id="p-rejected"></ul>
+        </div>
+      </form>
+      <div class="panel pempty" id="p-empty"><p class="muted">Выбери продукт слева или создай новый.</p></div>
+    </section>
+
+    <!-- НАСТРОЙКИ -->
+    <section class="view" id="view-settings">
+      <form class="panel settings" id="s-form">
+        <h2>Подключение</h2>
+        <p class="muted">Адрес твоего Cloudflare Worker и пароль приложения. Хранятся только в этом браузере.</p>
+        <label class="field"><span>Адрес Worker</span><input id="s-url" type="url" placeholder="https://copylab.имя.workers.dev" required></label>
+        <label class="field"><span>Пароль приложения</span><input id="s-pass" type="password" autocomplete="current-password" required></label>
+        <div class="actions">
+          <button class="btn primary" type="submit">Сохранить и проверить</button>
+          <span class="small" id="s-status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <template id="tpl-card">
+    <article class="card">
+      <header class="card-head">
+        <span class="badge lang"></span>
+        <span class="badge angle"></span>
+        <button class="icon-btn copy-all" type="button" title="Скопировать всё">Копировать всё</button>
+      </header>
+      <div class="fields"></div>
+      <p class="why"></p>
+      <footer class="card-actions">
+        <button class="btn small like" type="button">👍 В память</button>
+        <button class="btn small ghost edit" type="button">✎ Править</button>
+        <button class="btn small ghost dislike" type="button">👎 Не то</button>
+      </footer>
+    </article>
+  </template>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script src="js/app.js" type="module"></script>
+</body>
+</html>

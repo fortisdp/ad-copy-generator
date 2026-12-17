@@ -1,0 +1,6 @@
+# Данные брендов/продуктов НЕ коммитим: они живут в Workers KV
+data/
+*-profiles.json
+copylab-export*.json
+node_modules/
+.DS_Store
